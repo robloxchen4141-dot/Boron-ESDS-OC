@@ -9,7 +9,7 @@ local PORT = 28420
 local PROTOCOL = "BORON1"
 local KEY = "BoronNet-ESDS-26-8F3A"
 local DEFAULT_DURATION = 396.867
-local AUDIO_FILE = "/home/nexus.launch-mono8.wav"
+local AUDIO_FILE = "/home/ESDSOCV1 (1).wav"
 
 -- Discover audio candidates dynamically; never rely on a saved UUID.
 -- v1.9.4-5 does not provide the v1.9.5 tape/DFPWM audio API.
@@ -50,12 +50,11 @@ local function printAudioDetails()
   end
 end
 
--- Audio player API verified in the user's earlier working test (OC Rebooted 1.9.4-5).
+-- Audio playback via the tested OpenComputers Rebooted 1.9.4-5 audio-card API.
 local audioHandle = nil
 
--- Download the known-good mono8 WAV from the user's Nexus audio repository
--- when it is not already present on this computer.
-local AUDIO_URL = "https://raw.githubusercontent.com/robloxchen4141-dot/nexus-audio/main/nexus.launch-mono8.wav"
+-- Download the Boron warning WAV from this repository if it is missing.
+local AUDIO_URL = "https://raw.githubusercontent.com/robloxchen4141-dot/Boron-ESDS-OC/main/ESDSOCV1%20(1).wav"
 local function ensureAudioFile()
   local existing = io.open(AUDIO_FILE, "rb")
   if existing then
@@ -63,26 +62,22 @@ local function ensureAudioFile()
     existing:close()
     if size > 44 then return true end
   end
-
   local ok, internet = pcall(require, "internet")
   if not ok or not internet or type(internet.request) ~= "function" then
     print("Audio-Download: Internet-Modul nicht verfügbar.")
     return false
   end
-
-  print("Lade Audio-Datei herunter...")
+  print("Lade Boron-WAV herunter...")
   local requestOk, stream = pcall(internet.request, AUDIO_URL)
   if not requestOk or not stream then
-    print("Audio-Download konnte nicht gestartet werden: " .. tostring(stream))
+    print("Audio-Download fehlgeschlagen: " .. tostring(stream))
     return false
   end
-
   local file, fileErr = io.open(AUDIO_FILE, "wb")
   if not file then
-    print("Audio-Datei kann nicht gespeichert werden: " .. tostring(fileErr))
+    print("Kann WAV nicht speichern: " .. tostring(fileErr))
     return false
   end
-
   local total = 0
   local readOk, readErr = pcall(function()
     for chunk in stream do
@@ -93,13 +88,12 @@ local function ensureAudioFile()
     end
   end)
   file:close()
-
   if not readOk or total <= 44 then
     os.remove(AUDIO_FILE)
-    print("Audio-Download unvollständig: " .. tostring(readErr or total))
+    print("WAV-Download unvollständig: " .. tostring(readErr or total))
     return false
   end
-  print("Audio-Datei geladen (" .. tostring(total) .. " Bytes).")
+  print("Boron-WAV geladen (" .. tostring(total) .. " Bytes).")
   return true
 end
 
@@ -108,14 +102,13 @@ local function startWarningAudio()
     print("Audio: keine Audio-Karte erkannt.")
     return false
   end
-  if not (audioMethods.open and audioMethods.send and audioMethods.play
-      and audioMethods.close and audioMethods.isPlaying) then
-    print("Audio: erwartete open/send/play/close/isPlaying-Methoden fehlen.")
+  if not (audioMethods.open and audioMethods.send and audioMethods.play and audioMethods.close) then
+    print("Audio: open/send/play/close fehlen auf der Audio-Karte.")
     return false
   end
   if audioHandle then pcall(audioCard.close, audioHandle); audioHandle = nil end
-
   if not ensureAudioFile() then return false end
+
   local file, err = io.open(AUDIO_FILE, "rb")
   if not file then
     print("Audio-Datei fehlt: " .. AUDIO_FILE .. " (" .. tostring(err) .. ")")
@@ -123,14 +116,52 @@ local function startWarningAudio()
   end
   local wav = file:read("*a")
   file:close()
-  if not wav or #wav <= 44 then
-    print("Audio-Datei ist leer oder zu kurz.")
+  if not wav then print("WAV konnte nicht gelesen werden."); return false end
+
+  -- Read a standard PCM WAV and return its raw sample data and audio format.
+  local function readWavSamples(wav)
+    local function u16(p)
+      local a, b = wav:byte(p, p + 1)
+      if not b then return nil end
+      return a + b * 256
+    end
+    local function u32(p)
+      local a, b, c, d = wav:byte(p, p + 3)
+      if not d then return nil end
+      return a + b * 256 + c * 65536 + d * 16777216
+    end
+    if not wav or wav:sub(1, 4) ~= "RIFF" or wav:sub(9, 12) ~= "WAVE" then
+      return nil, "Datei ist keine gültige RIFF/WAVE-Datei"
+    end
+    local pos, formatCode, channels, sampleRate, bits, dataStart, dataSize = 13, nil, nil, nil, nil, nil, nil
+    while pos + 7 <= #wav do
+      local chunk = wav:sub(pos, pos + 3)
+      local size = u32(pos + 4)
+      if not size then break end
+      if chunk == "fmt " and size >= 16 then
+        formatCode = u16(pos + 8)
+        channels = u16(pos + 10)
+        sampleRate = u32(pos + 12)
+        bits = u16(pos + 22)
+      elseif chunk == "data" then
+        dataStart, dataSize = pos + 8, size
+      end
+      pos = pos + 8 + size + (size % 2)
+    end
+    if formatCode ~= 1 then return nil, "Nur unkomprimiertes PCM wird unterstützt" end
+    if bits ~= 8 then return nil, "WAV muss 8-Bit-PCM sein (gefunden: " .. tostring(bits) .. "-Bit)" end
+    if channels ~= 1 and channels ~= 2 then return nil, "WAV muss Mono oder Stereo sein" end
+    if not sampleRate or not dataStart or not dataSize then return nil, "WAV-Format- oder Datenblock fehlt" end
+    local mode = channels == 1 and "mono8" or "stereo8"
+    return wav:sub(dataStart, math.min(#wav, dataStart + dataSize - 1)), sampleRate, mode
+  end
+  local pcm, sampleRate, mode = readWavSamples(wav)
+  if not pcm then
+    print("WAV-Fehler: " .. tostring(sampleRate))
     return false
   end
-  -- The previously tested file is an 8-bit / 8000 Hz mono WAV.
-  -- The audio card expects the raw sample data, not the 44-byte WAV header.
-  local pcm = wav:sub(45)
-  local ok, handle = pcall(audioCard.open, 0, 8000, "mono8")
+  print("Boron-Audio: " .. tostring(sampleRate) .. " Hz, " .. mode .. ", " .. tostring(#pcm) .. " Bytes.")
+  local ok, handle = pcall(audioCard.open, 0, sampleRate, mode)
   if not ok or handle == nil then
     print("Audio open fehlgeschlagen: " .. tostring(handle))
     return false
@@ -148,10 +179,9 @@ local function startWarningAudio()
     pcall(audioCard.close, audioHandle); audioHandle = nil
     return false
   end
-  print("Audio-Wiedergabe gestartet.")
+  print("Boron-Warnsound gestartet.")
   return true
 end
-
 local function stopWarningAudio()
   if audioHandle then
     pcall(audioCard.close, audioHandle)
