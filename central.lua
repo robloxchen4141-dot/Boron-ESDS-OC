@@ -32,11 +32,27 @@ end
 
 local audioCard, audioAddress, audioType, audioMethods = findAudioCard()
 
+-- Show exact component API documentation inside this program (no extra probe file).
+local function printAudioDetails()
+  if not audioCard then return end
+  print("Audio-Komponente: " .. tostring(audioType))
+  local names = {}
+  for name in pairs(audioMethods or {}) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local ok, doc = pcall(component.doc, audioAddress, name)
+    if ok and doc and doc ~= "" then
+      print("  " .. name .. ": " .. tostring(doc))
+    else
+      print("  " .. name)
+    end
+  end
+end
+
 local modem = component.isAvailable("modem") and component.modem
 if not modem then io.stderr:write("Boron Central: Kein Modem gefunden.\n"); return end
 if audioCard then
-  print("Audio-Komponente erkannt: " .. tostring(audioType))
-  print("Verfuegbare Audiosteuerung: " .. table.concat((function() local t = {}; for k in pairs(audioMethods or {}) do t[#t+1] = k end; table.sort(t); return t end)(), ", "))
+  printAudioDetails()
 else
   print("Hinweis: Keine passende Audio-Komponente gefunden.")
 end
