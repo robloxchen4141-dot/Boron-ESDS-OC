@@ -49,6 +49,57 @@ end
 
 -- Audio player API verified in the user's earlier working test (OC Rebooted 1.9.4-5).
 local audioHandle = nil
+
+-- Download the known-good mono8 WAV from the user's Nexus audio repository
+-- when it is not already present on this computer.
+local AUDIO_URL = "https://raw.githubusercontent.com/robloxchen4141-dot/nexus-audio/main/nexus.launch-mono8.wav"
+local function ensureAudioFile()
+  local existing = io.open(AUDIO_FILE, "rb")
+  if existing then
+    local size = existing:seek("end") or 0
+    existing:close()
+    if size > 44 then return true end
+  end
+
+  local ok, internet = pcall(require, "internet")
+  if not ok or not internet or type(internet.request) ~= "function" then
+    print("Audio-Download: Internet-Modul nicht verfügbar.")
+    return false
+  end
+
+  print("Lade Audio-Datei herunter...")
+  local requestOk, stream = pcall(internet.request, AUDIO_URL)
+  if not requestOk or not stream then
+    print("Audio-Download konnte nicht gestartet werden: " .. tostring(stream))
+    return false
+  end
+
+  local file, fileErr = io.open(AUDIO_FILE, "wb")
+  if not file then
+    print("Audio-Datei kann nicht gespeichert werden: " .. tostring(fileErr))
+    return false
+  end
+
+  local total = 0
+  local readOk, readErr = pcall(function()
+    for chunk in stream do
+      if chunk then
+        file:write(chunk)
+        total = total + #chunk
+      end
+    end
+  end)
+  file:close()
+
+  if not readOk or total <= 44 then
+    os.remove(AUDIO_FILE)
+    print("Audio-Download unvollständig: " .. tostring(readErr or total))
+    return false
+  end
+  print("Audio-Datei geladen (" .. tostring(total) .. " Bytes).")
+  return true
+end
+
 local function startWarningAudio()
   if not audioCard then
     print("Audio: keine Audio-Karte erkannt.")
@@ -61,6 +112,7 @@ local function startWarningAudio()
   end
   if audioHandle then pcall(audioCard.close, audioHandle); audioHandle = nil end
 
+  if not ensureAudioFile() then return false end
   local file, err = io.open(AUDIO_FILE, "rb")
   if not file then
     print("Audio-Datei fehlt: " .. AUDIO_FILE .. " (" .. tostring(err) .. ")")
