@@ -6,7 +6,7 @@ local computer = require("computer")
 
 local PORT = 28420
 local PROTOCOL = "BORON1"
-local KEY = "CHANGE-THIS-KEY-ON-EVERY-PC"
+local KEY = "BoronNet-ESDS-26-8F3A"
 
 local modem = component.isAvailable("modem") and component.modem
 local gpu = component.isAvailable("gpu") and component.gpu
