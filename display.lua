@@ -30,13 +30,29 @@ end
 
 local audioCard, audioAddress, audioType, audioMethods = findAudioCard()
 
+-- Show exact component API documentation inside this program (no extra probe file).
+local function printAudioDetails()
+  if not audioCard then return end
+  print("Audio-Komponente: " .. tostring(audioType))
+  local names = {}
+  for name in pairs(audioMethods or {}) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local ok, doc = pcall(component.doc, audioAddress, name)
+    if ok and doc and doc ~= "" then
+      print("  " .. name .. ": " .. tostring(doc))
+    else
+      print("  " .. name)
+    end
+  end
+end
+
 local modem = component.isAvailable("modem") and component.modem
 local gpu = component.isAvailable("gpu") and component.gpu
 if not modem then io.stderr:write("Boron Display: Kein Modem gefunden.\n"); return end
 if not gpu then io.stderr:write("Boron Display: Keine GPU gefunden.\n"); return end
 if audioCard then
-  print("Audio-Komponente erkannt: " .. tostring(audioType))
-  print("Audiosteuerung: " .. table.concat((function() local t = {}; for k in pairs(audioMethods or {}) do t[#t+1] = k end; table.sort(t); return t end)(), ", "))
+  printAudioDetails()
 else
   print("Hinweis: Keine passende Audio-Komponente gefunden.")
 end
