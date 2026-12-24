@@ -7,7 +7,7 @@ local term = require("term")
 
 local PORT = 28420
 local PROTOCOL = "BORON1"
-local KEY = "CHANGE-THIS-KEY-ON-EVERY-PC"
+local KEY = "BoronNet-ESDS-26-8F3A"
 local DEFAULT_DURATION = 396.867
 
 local modem = component.isAvailable("modem") and component.modem
