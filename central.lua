@@ -10,30 +10,35 @@ local PROTOCOL = "BORON1"
 local KEY = "BoronNet-ESDS-26-8F3A"
 local DEFAULT_DURATION = 396.867
 
--- Find an audio-capable component dynamically; never rely on a saved UUID.
+-- Discover audio candidates dynamically; never rely on a saved UUID.
+-- v1.9.4-5 does not provide the v1.9.5 tape/DFPWM audio API.
 local function findAudioCard()
   for address, componentType in component.list() do
     local ok, methods = pcall(component.methods, address)
     if ok and type(methods) == "table" then
-      local hasAudioMethods = methods.open and methods.play and methods.send
       local typeName = tostring(componentType):lower()
-      if hasAudioMethods and (typeName:find("audio", 1, true) or typeName:find("sound", 1, true)
-          or (methods.close and methods.open and methods.play)) then
-        return component.proxy(address), address, componentType
+      local namedAudio = typeName:find("audio", 1, true)
+        or typeName:find("sound", 1, true)
+        or typeName:find("speaker", 1, true)
+      local lifecycleAudio = methods.start and methods.pause and methods.resume
+      local streamAudio = methods.open and methods.play and (methods.close or methods.stop)
+      if namedAudio or lifecycleAudio or streamAudio then
+        return component.proxy(address), address, componentType, methods
       end
     end
   end
   return nil
 end
 
-local audioCard, audioAddress, audioType = findAudioCard()
+local audioCard, audioAddress, audioType, audioMethods = findAudioCard()
 
 local modem = component.isAvailable("modem") and component.modem
 if not modem then io.stderr:write("Boron Central: Kein Modem gefunden.\n"); return end
 if audioCard then
-  print("Audio-Karte automatisch erkannt: " .. tostring(audioType))
+  print("Audio-Komponente erkannt: " .. tostring(audioType))
+  print("Verfuegbare Audiosteuerung: " .. table.concat((function() local t = {}; for k in pairs(audioMethods or {}) do t[#t+1] = k end; table.sort(t); return t end)(), ", "))
 else
-  print("Hinweis: Keine passende Audio-Karte gefunden (suche nach open/play/send).")
+  print("Hinweis: Keine passende Audio-Komponente gefunden.")
 end
 
 local function ask(prompt)
