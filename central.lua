@@ -9,6 +9,7 @@ local PORT = 28420
 local PROTOCOL = "BORON1"
 local KEY = "BoronNet-ESDS-26-8F3A"
 local DEFAULT_DURATION = 396.867
+local AUDIO_FILE = "/home/nexus.launch-mono8.wav"
 
 -- Discover audio candidates dynamically; never rely on a saved UUID.
 -- v1.9.4-5 does not provide the v1.9.5 tape/DFPWM audio API.
@@ -21,7 +22,7 @@ local function findAudioCard()
         or typeName:find("sound", 1, true)
         or typeName:find("speaker", 1, true)
       local lifecycleAudio = methods.start and methods.pause and methods.resume
-      local streamAudio = methods.open and methods.play and (methods.close or methods.stop)
+      local streamAudio = methods.open and methods.play and methods.send and methods.close
       if namedAudio or lifecycleAudio or streamAudio then
         return component.proxy(address), address, componentType, methods
       end
@@ -46,6 +47,63 @@ local function printAudioDetails()
     else
       print("  " .. name)
     end
+  end
+end
+
+-- Audio player API verified in the user's earlier working test (OC Rebooted 1.9.4-5).
+local audioHandle = nil
+local function startWarningAudio()
+  if not audioCard then
+    print("Audio: keine Audio-Karte erkannt.")
+    return false
+  end
+  if not (audioMethods.open and audioMethods.send and audioMethods.play
+      and audioMethods.close and audioMethods.isPlaying) then
+    print("Audio: erwartete open/send/play/close/isPlaying-Methoden fehlen.")
+    return false
+  end
+  if audioHandle then pcall(audioCard.close, audioHandle); audioHandle = nil end
+
+  local file, err = io.open(AUDIO_FILE, "rb")
+  if not file then
+    print("Audio-Datei fehlt: " .. AUDIO_FILE .. " (" .. tostring(err) .. ")")
+    return false
+  end
+  local wav = file:read("*a")
+  file:close()
+  if not wav or #wav <= 44 then
+    print("Audio-Datei ist leer oder zu kurz.")
+    return false
+  end
+  -- The previously tested file is an 8-bit / 8000 Hz mono WAV.
+  -- The audio card expects the raw sample data, not the 44-byte WAV header.
+  local pcm = wav:sub(45)
+  local ok, handle = pcall(audioCard.open, 0, 8000, "mono8")
+  if not ok or handle == nil then
+    print("Audio open fehlgeschlagen: " .. tostring(handle))
+    return false
+  end
+  audioHandle = handle
+  local sent, sendErr = pcall(audioCard.send, audioHandle, pcm)
+  if not sent then
+    print("Audio send fehlgeschlagen: " .. tostring(sendErr))
+    pcall(audioCard.close, audioHandle); audioHandle = nil
+    return false
+  end
+  local played, playErr = pcall(audioCard.play, audioHandle)
+  if not played then
+    print("Audio play fehlgeschlagen: " .. tostring(playErr))
+    pcall(audioCard.close, audioHandle); audioHandle = nil
+    return false
+  end
+  print("Audio-Wiedergabe gestartet.")
+  return true
+end
+
+local function stopWarningAudio()
+  if audioHandle then
+    pcall(audioCard.close, audioHandle)
+    audioHandle = nil
   end
 end
 
@@ -101,6 +159,7 @@ local function main()
       local raw = ask("Countdown-Sekunden (Enter = 396.867): ")
       local duration = tonumber(raw) or DEFAULT_DURATION
       if duration < 1 then duration = DEFAULT_DURATION end
+      startWarningAudio()
       broadcast("START", warning, duration)
       local started = computer.uptime()
       while true do
@@ -110,9 +169,11 @@ local function main()
         event.pull(1)
       end
       broadcast("COMPLETE", warning, 0)
+      stopWarningAudio()
       print("Meldung abgeschlossen.")
       event.pull(2)
     elseif choice == "2" then
+      stopWarningAudio()
       broadcast("STOP", "", 0)
       return
     end
