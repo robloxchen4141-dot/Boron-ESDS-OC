@@ -1,32 +1,30 @@
 # Boron OS
 
-Private OpenComputers project with two programs:
+Boron OS besteht aus genau zwei eigenständigen Lua-Programmen:
 
-- `central.lua`: Boron Central OS, the admin-protected control computer.
-- `display.lua`: Boron Display OS, the receiver for attached screens.
-- `audio_probe.lua`: component/API inspector for the audio hardware.
+- `central.lua`: Boron Central OS, Admin-Anmeldung, Warnmeldung, Countdown und Netzwerkübertragung.
+- `display.lua`: Boron Display OS, Empfang der Meldungen, Countdown und Darstellung auf angeschlossenen Bildschirmen.
 
-This project only broadcasts and displays warning messages and countdowns. It has no explosion, weapon, or destructive-control functions.
+Die Audio-Komponenten-Erkennung und die Ausgabe ihrer API-Dokumentation sind direkt in beiden Dateien enthalten. Eine separate Diagnose-Datei ist nicht erforderlich.
 
-## Network requirements
+Dieses Projekt zeigt ausschließlich Warnmeldungen und Countdowns. Es enthält keine Explosions-, Waffen- oder destruktiven Steuerfunktionen.
 
-Each computer needs a compatible OpenComputers modem. Boron Central broadcasts on port 28420. Display computers must be on the same reachable modem network.
+## Installation
 
-## First setup
+1. `central.lua` auf den Hauptcomputer kopieren.
+2. `display.lua` auf jeden Displaycomputer kopieren.
+3. Alle Computer benötigen ein kompatibles Modem und müssen sich im selben erreichbaren Netzwerk befinden.
+4. Auf dem Hauptcomputer `lua central.lua` starten.
+5. Auf jedem Displaycomputer `lua display.lua` starten.
 
-1. Copy `central.lua` to the central computer and `display.lua` to each display computer.
-2. Both programs currently use the same Boron network key. Keep the repository private if you do not want that key to be public.
-3. Run `lua central.lua` on the central computer. On first run, create an admin password, then sign in.
-4. Run `lua display.lua` on each display computer.
+Beim ersten Start wird auf dem Hauptcomputer ein Admin-Passwort eingerichtet und lokal unter `/etc/boron-admin.cfg` gespeichert. Dies ist nur eine einfache lokale Passwortprüfung, keine verschlüsselte Speicherung. Der Netzwerk-Schlüssel ist ebenfalls nur ein einfacher Nachrichtenfilter.
 
-The initial version stores the admin password locally in `/etc/boron-admin.cfg`. This is a simple local password check, not encrypted storage. The network key is a basic message filter, not strong cryptographic authentication.
+## Audio-Kompatibilität
 
-## Audio status
+Zielversion ist OpenComputers Rebooted v1.9.4-5. Die beiden Programme suchen automatisch nach Audio-/Sound-/Speaker-Komponenten und erkennen verfügbare Methoden wie `start`, `pause`, `resume`, `play`, `open` und `stop`. Die vorhandenen Methoden-Dokumentationen werden direkt beim Programmstart angezeigt.
 
-The target version is OpenComputers Rebooted v1.9.4-5. Its release notes do not include the new v1.9.5 tape/DFPWM audio system. Boron now searches components by audio/sound/speaker type names and by common playback-control method sets, including start/pause/resume.
+Die eigentliche Wiedergabe ist noch nicht aktiviert: Dafür müssen die tatsächlichen Methodenparameter und das unterstützte Audioformat auf deiner Hardware bestätigt werden. Die OGG-Datei wird nicht ungeprüft an eine unbekannte API übergeben. Die Wiedergabe darf erst nach einem erfolgreichen Hardwaretest als fertig gelten.
 
-Actual playback is not enabled yet: the exact component method signatures and supported file format must be confirmed on the in-game hardware first. Run `lua audio_probe.lua` on a display computer and inspect its output. The probe only reads component method names and documentation; it does not start playback. Do not assume an OGG file can be played directly by the component.
+## Countdown und Bildschirme
 
-## Countdown and screens
-
-The default countdown is 396.867 seconds, matching the duration previously supplied for `ESDSOC.ogg`; verify this duration against the actual audio file before relying on it. Display computers render the same warning and countdown on attached screens. The code has not yet been validated in-game.
+Der voreingestellte Countdown beträgt 396.867 Sekunden und basiert auf der zuvor genannten Länge von `ESDSOC.ogg`; bitte vor dem Einsatz mit der tatsächlichen Audiodatei abgleichen. Displaycomputer zeigen die Warnmeldung und den Countdown auf angeschlossenen Bildschirmen. Der Code wurde noch nicht im Spiel getestet.
