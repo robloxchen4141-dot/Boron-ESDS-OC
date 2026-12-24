@@ -10,6 +10,24 @@ local PROTOCOL = "BORON1"
 local KEY = "BoronNet-ESDS-26-8F3A"
 local DEFAULT_DURATION = 396.867
 
+-- Find an audio-capable component dynamically; never rely on a saved UUID.
+local function findAudioCard()
+  for address, componentType in component.list() do
+    local ok, methods = pcall(component.methods, address)
+    if ok and type(methods) == "table" then
+      local hasAudioMethods = methods.open and methods.play and methods.send
+      local typeName = tostring(componentType):lower()
+      if hasAudioMethods and (typeName:find("audio", 1, true) or typeName:find("sound", 1, true)
+          or (methods.close and methods.open and methods.play)) then
+        return component.proxy(address), address, componentType
+      end
+    end
+  end
+  return nil
+end
+
+local audioCard, audioAddress, audioType = findAudioCard()
+
 local modem = component.isAvailable("modem") and component.modem
 if not modem then io.stderr:write("Boron Central: Kein Modem gefunden.\n"); return end
 
