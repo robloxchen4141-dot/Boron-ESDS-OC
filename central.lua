@@ -30,6 +30,11 @@ local audioCard, audioAddress, audioType = findAudioCard()
 
 local modem = component.isAvailable("modem") and component.modem
 if not modem then io.stderr:write("Boron Central: Kein Modem gefunden.\n"); return end
+if audioCard then
+  print("Audio-Karte automatisch erkannt: " .. tostring(audioType))
+else
+  print("Hinweis: Keine passende Audio-Karte gefunden (suche nach open/play/send).")
+end
 
 local function ask(prompt)
   io.write(prompt)
