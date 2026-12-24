@@ -19,7 +19,7 @@ local function findAudioCard()
         or typeName:find("sound", 1, true)
         or typeName:find("speaker", 1, true)
       local lifecycleAudio = methods.start and methods.pause and methods.resume
-      local streamAudio = methods.open and methods.play and (methods.close or methods.stop)
+      local streamAudio = methods.open and methods.play and methods.send and methods.close
       if namedAudio or lifecycleAudio or streamAudio then
         return component.proxy(address), address, componentType, methods
       end
@@ -44,6 +44,63 @@ local function printAudioDetails()
     else
       print("  " .. name)
     end
+  end
+end
+
+-- Audio player API verified in the user's earlier working test (OC Rebooted 1.9.4-5).
+local audioHandle = nil
+local function startWarningAudio()
+  if not audioCard then
+    print("Audio: keine Audio-Karte erkannt.")
+    return false
+  end
+  if not (audioMethods.open and audioMethods.send and audioMethods.play
+      and audioMethods.close and audioMethods.isPlaying) then
+    print("Audio: erwartete open/send/play/close/isPlaying-Methoden fehlen.")
+    return false
+  end
+  if audioHandle then pcall(audioCard.close, audioHandle); audioHandle = nil end
+
+  local file, err = io.open(AUDIO_FILE, "rb")
+  if not file then
+    print("Audio-Datei fehlt: " .. AUDIO_FILE .. " (" .. tostring(err) .. ")")
+    return false
+  end
+  local wav = file:read("*a")
+  file:close()
+  if not wav or #wav <= 44 then
+    print("Audio-Datei ist leer oder zu kurz.")
+    return false
+  end
+  -- The previously tested file is an 8-bit / 8000 Hz mono WAV.
+  -- The audio card expects the raw sample data, not the 44-byte WAV header.
+  local pcm = wav:sub(45)
+  local ok, handle = pcall(audioCard.open, 0, 8000, "mono8")
+  if not ok or handle == nil then
+    print("Audio open fehlgeschlagen: " .. tostring(handle))
+    return false
+  end
+  audioHandle = handle
+  local sent, sendErr = pcall(audioCard.send, audioHandle, pcm)
+  if not sent then
+    print("Audio send fehlgeschlagen: " .. tostring(sendErr))
+    pcall(audioCard.close, audioHandle); audioHandle = nil
+    return false
+  end
+  local played, playErr = pcall(audioCard.play, audioHandle)
+  if not played then
+    print("Audio play fehlgeschlagen: " .. tostring(playErr))
+    pcall(audioCard.close, audioHandle); audioHandle = nil
+    return false
+  end
+  print("Audio-Wiedergabe gestartet.")
+  return true
+end
+
+local function stopWarningAudio()
+  if audioHandle then
+    pcall(audioCard.close, audioHandle)
+    audioHandle = nil
   end
 end
 
@@ -107,14 +164,17 @@ while true do
     event.pull(0.25, "modem_message")
   if name == "modem_message" and port == PORT and protocol == PROTOCOL and key == KEY then
     if action == "START" or action == "TICK" then
+      if action == "START" then startWarningAudio() end
       state.warning = warning or "WARNMELDUNG"
       state.remaining = tonumber(remaining) or 0
       state.active, state.complete = true, false
       lastTick = computer.uptime()
     elseif action == "COMPLETE" then
+      stopWarningAudio()
       state.remaining, state.active, state.complete = 0, false, true
       state.warning = warning or state.warning
     elseif action == "STOP" then
+      stopWarningAudio()
       state.warning = "BORON DISPLAY BEREIT"
       state.remaining, state.active, state.complete = 0, false, false
     end
