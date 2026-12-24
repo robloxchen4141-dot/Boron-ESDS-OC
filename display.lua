@@ -30,6 +30,11 @@ local modem = component.isAvailable("modem") and component.modem
 local gpu = component.isAvailable("gpu") and component.gpu
 if not modem then io.stderr:write("Boron Display: Kein Modem gefunden.\n"); return end
 if not gpu then io.stderr:write("Boron Display: Keine GPU gefunden.\n"); return end
+if audioCard then
+  print("Audio-Karte automatisch erkannt: " .. tostring(audioType))
+else
+  print("Hinweis: Keine passende Audio-Karte gefunden (suche nach open/play/send).")
+end
 modem.open(PORT)
 
 local state = {warning="BORON DISPLAY BEREIT", remaining=0, active=false, complete=false}
